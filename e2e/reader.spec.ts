@@ -88,12 +88,10 @@ test("keeps each column's chapter, scroll, and requests separate", async ({
   expect(requests.filter((request) => request.startsWith("JHN:1:nasb"))).toHaveLength(1);
 });
 
-test("adds and deletes columns and leaves the link button inert", async ({ page }) => {
+test("adds and deletes columns", async ({ page }) => {
   await mockChapters(page);
   await page.goto("/read?columns=JHN.1.esv,JHN.1.nasb");
-  const url = page.url();
-  await page.getByRole("button", { name: "Link columns" }).click();
-  await expect(page).toHaveURL(url);
+  await expect(page.getByRole("button", { name: "Link columns" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Add column" }).first().click();
   await expect(page).toHaveURL(/columns=JHN\.1\.esv,JHN\.1\.esv,JHN\.1\.nasb$/);
@@ -123,6 +121,34 @@ test("scrolls horizontally when columns cannot shrink below their controls", asy
   });
   expect(metrics.overflows).toBe(true);
   expect(metrics.slot).toBeGreaterThanOrEqual(metrics.header - 1);
+});
+
+test("keeps the open reader when visiting about and coming back", async ({ page }) => {
+  const requests: string[] = [];
+  await page.route("**/api/bible/chapter?**", async (route) => {
+    requests.push(requestLabel(route));
+    await fulfillChapter(route, { rowCount: 40 });
+  });
+  await page.goto("/read?columns=ROM.8.esv,JHN.3.nasb");
+  const body = page.getByTestId("column-body").first();
+  await expect(body.getByText("ESV text for verse 1", { exact: true })).toBeVisible();
+  await body.evaluate((element) => {
+    element.scrollTop = 220;
+  });
+  const requestsBefore = requests.length;
+  await page.getByRole("link", { name: "About" }).click();
+  await expect(page.getByRole("heading", { name: "Translation guide" })).toBeVisible();
+  await page.getByRole("link", { name: "Side-by-Side Bible" }).click();
+  await expect(page).toHaveURL(/columns=ROM\.8\.esv,JHN\.3\.nasb$/);
+  await expect(body.getByText("ESV text for verse 1", { exact: true })).toBeVisible();
+  expect(await body.evaluate((element) => element.scrollTop)).toBeGreaterThan(150);
+  expect(requests).toHaveLength(requestsBefore);
+  const pageScroll = await page.evaluate(() => ({
+    x: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    y: document.documentElement.scrollHeight - document.documentElement.clientHeight,
+  }));
+  expect(pageScroll.x).toBeLessThanOrEqual(1);
+  expect(pageScroll.y).toBeLessThanOrEqual(1);
 });
 
 test("explains each translation on the about page", async ({ page }) => {

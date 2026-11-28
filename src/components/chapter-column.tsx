@@ -117,6 +117,7 @@ export function ChapterColumn({
         <label>
           <span className="sr-only">Book</span>
           <select
+            className="book-select"
             value={book}
             onChange={(event) =>
               onChange(withBook({ book, chapter, translation }, event.target.value as BookId))
@@ -141,6 +142,7 @@ export function ChapterColumn({
         <label>
           <span className="sr-only">Chapter</span>
           <select
+            className="chapter-select"
             value={chapter}
             onChange={(event) =>
               onChange({
@@ -160,6 +162,7 @@ export function ChapterColumn({
         <label>
           <span className="sr-only">Translation</span>
           <select
+            className="translation-select"
             value={translation}
             onChange={(event) =>
               onChange({

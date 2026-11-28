@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 
 import { ChapterColumn } from "@/components/chapter-column";
 import { SiteHeader } from "@/components/site-header";
@@ -20,8 +20,10 @@ interface ReaderColumn extends ColumnSelection {
 
 export function Reader() {
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   const columnsParam = searchParams.get("columns");
+  const onReader = pathname === "/read" || pathname === "/";
   const parsed = useMemo(() => parseColumnsParam(columnsParam), [columnsParam]);
   const canonical = serializeColumns(parsed);
   const [columns, setColumns] = useState<ReaderColumn[]>(() => assignIds(parsed));
@@ -31,6 +33,8 @@ export function Reader() {
     setPendingCanonical(undefined);
   }
   if (
+    onReader &&
+    columnsParam !== null &&
     pendingCanonical === undefined &&
     serializeColumns(columns) !== canonical
   ) {
@@ -39,10 +43,17 @@ export function Reader() {
   const includesRecovery = columns.some((column) => column.translation === "rcv");
 
   useEffect(() => {
+    if (!onReader) {
+      return;
+    }
+    if (pathname === "/" || columnsParam === null) {
+      router.replace(readerHref(columns), { scroll: false });
+      return;
+    }
     if (columnsParam !== canonical) {
       router.replace(readerHref(parsed), { scroll: false });
     }
-  }, [canonical, columnsParam, parsed, router]);
+  }, [canonical, columns, columnsParam, onReader, parsed, pathname, router]);
 
   useEffect(() => {
     if (!includesRecovery) {
@@ -79,8 +90,7 @@ export function Reader() {
       <SiteHeader />
       <div className="column-strip" data-testid="column-strip">
         {columns.map((column, index) => (
-          <Fragment key={column.id}>
-          <div className="chapter-column-slot" data-testid="chapter-column-slot">
+          <div className="chapter-column-slot" data-testid="chapter-column-slot" key={column.id}>
             <ChapterColumn
               book={column.book}
               chapter={column.chapter}
@@ -114,14 +124,6 @@ export function Reader() {
               }}
             />
           </div>
-          {index < columns.length - 1 ? (
-            <div className="column-link-slot">
-              <button className="column-link" type="button" aria-label="Link columns">
-                Link
-              </button>
-            </div>
-          ) : null}
-          </Fragment>
         ))}
       </div>
     </main>
