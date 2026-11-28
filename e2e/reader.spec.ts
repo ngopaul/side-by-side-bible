@@ -132,9 +132,16 @@ test("scrolls horizontally once there are more than five columns", async ({
   expect(sixMetrics.overflows).toBe(true);
   expect(sixMetrics.slot).toBeGreaterThanOrEqual(sixMetrics.header - 1);
   await strip.evaluate((element) => {
-    element.scrollLeft = 200;
+    element.scrollLeft = 0;
   });
+  await page.getByTestId("column-body").nth(2).hover();
+  await page.mouse.wheel(280, 0);
   expect(await strip.evaluate((element) => element.scrollLeft)).toBeGreaterThan(150);
+  const across = await strip.evaluate((element) => element.scrollLeft);
+  await page.mouse.wheel(0, 180);
+  expect(
+    Math.abs((await strip.evaluate((element) => element.scrollLeft)) - across),
+  ).toBeLessThan(5);
 });
 
 test("keeps the open reader when visiting about and coming back", async ({ page }) => {

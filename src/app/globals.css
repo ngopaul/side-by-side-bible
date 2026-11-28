@@ -179,6 +179,12 @@ html.reader-open body {
   font-size: 1rem;
 }
 
+.column-strip-dragging,
+.column-strip-dragging .column-body {
+  cursor: grabbing;
+  user-select: none;
+}
+
 .column-body {
   flex: 1 1 auto;
   min-width: 0;
@@ -198,11 +204,14 @@ html.reader-open body {
 .verse-list {
   display: flex;
   flex-direction: column;
+  padding: 0.35rem 0.7rem 1rem;
 }
 
 .verse-row {
   display: grid;
-  grid-template-columns: var(--verse-gutter) minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.4rem;
+  align-items: baseline;
 }
 
 html[data-rcv-stale="true"] .column-body {
@@ -538,28 +547,22 @@ html[data-rcv-stale="true"] .scripture-table {
 }
 
 .verse-number {
-  position: sticky;
-  z-index: 10;
-  left: 0;
-  border-right: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-muted);
+  margin: 0;
+  border: 0;
+  background: transparent;
   color: var(--text-muted);
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-variant-numeric: tabular-nums;
-  font-weight: 750;
-  text-align: center;
-  vertical-align: top;
-  padding-top: 0.85rem;
+  font-weight: 650;
+  line-height: 1.55;
+  text-align: right;
 }
 
 .scripture-cell {
-  border-right: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
-  padding: 0.7rem 0.8rem 0.8rem;
+  border: 0;
+  background: transparent;
+  padding: 0;
   text-align: left;
-  vertical-align: top;
 }
 
 .scripture-cell[dir="rtl"] {
@@ -623,9 +626,7 @@ html[data-rcv-stale="true"] .scripture-table {
 }
 
 .verse-text + .verse-text {
-  margin-top: 0.55rem;
-  padding-top: 0.55rem;
-  border-top: 1px dashed var(--border);
+  margin-top: 0.35rem;
 }
 
 .hebrew-text .verse-text {
@@ -762,14 +763,13 @@ html[data-rcv-stale="true"] .scripture-table {
 }
 
 .attribution {
-  border-right: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-muted);
-  padding: 0.8rem 0.8rem 1.15rem;
+  margin-top: 0.85rem;
+  border: 0;
+  background: transparent;
+  padding: 0;
   color: var(--text-muted);
   font-size: 0.68rem;
   line-height: 1.55;
-  vertical-align: top;
 }
 
 .attribution a,
