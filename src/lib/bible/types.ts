@@ -225,6 +225,7 @@ export interface NormalizedChapter {
 export interface BibleProviderRequest {
   reference: ChapterReference;
   translations: readonly TranslationId[];
+  recoveryTextCached?: boolean;
 }
 
 export interface BibleProvider {

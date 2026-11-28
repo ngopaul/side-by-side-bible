@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
 
+import { DEFAULT_COLUMNS, readerHref } from "@/lib/reader/columns";
+
 export default function Home() {
-  redirect("/read/JHN/1?versions=esv,nasb");
+  redirect(readerHref(DEFAULT_COLUMNS));
 }
