@@ -107,13 +107,14 @@ html.reader-open body {
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior: none;
+  container-type: inline-size;
 }
 
 .chapter-column-slot {
   display: flex;
-  flex: 1 1 0;
+  flex: 1 0 20cqw;
   flex-direction: column;
-  min-width: 17.75rem;
+  min-width: max(20cqw, 20.75rem);
   min-height: 0;
   overflow: hidden;
 }
@@ -137,9 +138,31 @@ html.reader-open body {
   padding: 0.45rem 0.35rem;
 }
 
+.column-header label {
+  display: flex;
+  min-width: 0;
+}
+
+.column-header .book-field {
+  flex: 1.8 1 8rem;
+  min-width: 5.7rem;
+}
+
+.column-header .chapter-field {
+  flex: 0.45 1 4.5rem;
+  min-width: 4.5rem;
+  max-width: 6.5rem;
+}
+
+.column-header .translation-field {
+  flex: 1.1 1 6.5rem;
+  min-width: 4.75rem;
+}
+
 .column-header select {
+  width: 100%;
   height: 2.15rem;
-  max-width: 100%;
+  min-width: 0;
   border: 1px solid var(--border);
   border-radius: 0.45rem;
   background: var(--surface);
@@ -147,18 +170,6 @@ html.reader-open body {
   padding: 0 1.15rem 0 0.4rem;
   font-size: 0.78rem;
   font-weight: 650;
-}
-
-.column-header .book-select {
-  width: 5.25rem;
-}
-
-.column-header .chapter-select {
-  width: 2.8rem;
-}
-
-.column-header .translation-select {
-  width: 4rem;
 }
 
 .column-header .icon-button {

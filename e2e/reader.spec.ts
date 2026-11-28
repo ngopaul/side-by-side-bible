@@ -101,26 +101,40 @@ test("adds and deletes columns", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Delete column" }).first()).toBeEnabled();
 });
 
-test("scrolls horizontally when columns cannot shrink below their controls", async ({
+test("scrolls horizontally once there are more than five columns", async ({
   page,
 }) => {
   await mockChapters(page);
-  await page.setViewportSize({ width: 900, height: 700 });
-  const columns = Array.from({ length: 6 }, () => "JHN.1.esv").join(",");
-  await page.goto(`/read?columns=${columns}`);
+  await page.setViewportSize({ width: 1800, height: 800 });
   const strip = page.getByTestId("column-strip");
+  const five = Array.from({ length: 5 }, () => "JHN.1.esv").join(",");
+  await page.goto(`/read?columns=${five}`);
   await expect(strip).toBeVisible();
-  const metrics = await strip.evaluate((element) => {
+  const fiveMetrics = await strip.evaluate((element) => ({
+    overflows: element.scrollWidth > element.clientWidth + 1,
+    chapter: element.querySelector(".chapter-select")?.getBoundingClientRect().width ?? 0,
+  }));
+  expect(fiveMetrics.overflows).toBe(false);
+  expect(fiveMetrics.chapter).toBeGreaterThanOrEqual(60);
+
+  const six = Array.from({ length: 6 }, () => "JHN.1.esv").join(",");
+  await page.goto(`/read?columns=${six}`);
+  await expect(page.getByTestId("chapter-column")).toHaveCount(6);
+  await expect(strip).toBeVisible();
+  const sixMetrics = await strip.evaluate((element) => {
     const slot = element.querySelector("[data-testid='chapter-column-slot']");
-    const header = slot?.querySelector(".column-header");
     return {
       overflows: element.scrollWidth > element.clientWidth + 1,
       slot: slot?.getBoundingClientRect().width ?? 0,
-      header: header?.getBoundingClientRect().width ?? 0,
+      header: slot?.querySelector(".column-header")?.getBoundingClientRect().width ?? 0,
     };
   });
-  expect(metrics.overflows).toBe(true);
-  expect(metrics.slot).toBeGreaterThanOrEqual(metrics.header - 1);
+  expect(sixMetrics.overflows).toBe(true);
+  expect(sixMetrics.slot).toBeGreaterThanOrEqual(sixMetrics.header - 1);
+  await strip.evaluate((element) => {
+    element.scrollLeft = 200;
+  });
+  expect(await strip.evaluate((element) => element.scrollLeft)).toBeGreaterThan(150);
 });
 
 test("keeps the open reader when visiting about and coming back", async ({ page }) => {

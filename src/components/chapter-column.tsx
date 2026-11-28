@@ -114,7 +114,7 @@ export function ChapterColumn({
       aria-label={`${currentBook.name} ${chapter} ${translationLabel(translation)}`}
     >
       <div className="column-header">
-        <label>
+        <label className="book-field">
           <span className="sr-only">Book</span>
           <select
             className="book-select"
@@ -139,7 +139,7 @@ export function ChapterColumn({
             </optgroup>
           </select>
         </label>
-        <label>
+        <label className="chapter-field">
           <span className="sr-only">Chapter</span>
           <select
             className="chapter-select"
@@ -159,7 +159,7 @@ export function ChapterColumn({
             ))}
           </select>
         </label>
-        <label>
+        <label className="translation-field">
           <span className="sr-only">Translation</span>
           <select
             className="translation-select"
