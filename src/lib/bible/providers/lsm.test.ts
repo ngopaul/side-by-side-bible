@@ -160,6 +160,66 @@ describe("LsmProvider", () => {
     expect(fetchMock).toHaveBeenCalledTimes(8);
   });
 
+  it("asks LSM for the copyright only and does not return the probe verse", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(input.toString());
+      expect(url.searchParams.get("String")).toBe("John 3:1");
+      expect(url.searchParams.has("In")).toBe(false);
+      expect(init?.cache).toBe("no-store");
+      return Response.json({
+        verses: [{ ref: "John 3:1", text: "probe text" }],
+        copyright: "live copyright",
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const provider = new LsmProvider({
+      appId: "test-app",
+      token: "test-token",
+      baseUrl: "https://lsm.invalid/txo.php",
+    });
+    const request = {
+      reference: { book: "JHN" as const, chapter: 3 },
+      translations: ["rcv"] as const,
+      recoveryTextCached: true,
+    };
+
+    const [chapter] = await provider.getChapter(request);
+
+    expect(chapter.verses).toEqual([]);
+    expect(chapter.attribution.text).toBe("live copyright");
+    await provider.getChapter(request);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects a copyright probe that has no copyright statement", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async (input) => {
+        const url = new URL(input.toString());
+        expect(url.searchParams.get("String")).toBe("Philem. 1");
+        return Response.json({
+          verses: [{ ref: "Philem. 1", text: "probe text" }],
+          copyright: " ",
+        });
+      }),
+    );
+    const provider = new LsmProvider({
+      appId: "test-app",
+      token: "test-token",
+      baseUrl: "https://lsm.invalid/txo.php",
+    });
+
+    await expect(
+      provider.getChapter({
+        reference: { book: "PHM", chapter: 1 },
+        translations: ["rcv"],
+        recoveryTextCached: true,
+      }),
+    ).rejects.toMatchObject({
+      bibleError: { code: "invalid-response" },
+    });
+  });
+
   it("accepts a legacy combined app ID and token", async () => {
     const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
       const url = new URL(input.toString());

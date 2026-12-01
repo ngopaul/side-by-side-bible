@@ -1,27 +1,17 @@
-import Link from "next/link";
-
 import { TRANSLATIONS } from "@/lib/bible/canon";
+import { SiteHeader } from "@/components/site-header";
 
 export default function AboutPage() {
   return (
     <main className="site-page">
-      <header className="site-header">
-        <Link className="product-link" href="/">
-          <span className="product-mark" aria-hidden="true">S</span>
-          <span>Side-by-Side Bible</span>
-        </Link>
-        <nav aria-label="Site">
-          <Link href="/read/JHN/1">Reader</Link>
-          <Link href="/settings">Settings</Link>
-        </nav>
-      </header>
+      <SiteHeader current="about" />
       <article className="about-content">
         <div className="page-intro">
           <span className="eyebrow">About</span>
           <h1>Read the differences without losing the verse.</h1>
           <p>
-            Side-by-Side Bible aligns translations to a common canonical row,
-            making comparison calm, direct, and readable.
+            Side-by-Side Bible gives each column its own book, chapter,
+            translation, and scroll position.
           </p>
         </div>
 
@@ -120,11 +110,14 @@ export default function AboutPage() {
         <section>
           <h2>Storage and use boundaries</h2>
           <p>
-            Scripture is requested one chapter at a time. The browser keeps
-            only a small, temporary in-memory set of recent chapters and never
-            writes Scripture text to local or session storage. Those stores
-            contain only reader preferences and anonymous IDs required for
-            API.Bible display reporting.
+            Scripture is requested one chapter at a time. The browser keeps a
+            small in-memory set of recent chapters for translations other than
+            the Recovery Version. Recovery Version chapter text may be kept in
+            local storage for 14 days. Each session begins with one Living
+            Stream Ministry copyright check, and stored text is not shown when
+            that check fails or the browser is offline. Local and session
+            storage also hold the anonymous IDs required for API.Bible display
+            reporting.
           </p>
           <p>
             This reader does not provide bulk download, export, offline, or

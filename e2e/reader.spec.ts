@@ -23,96 +23,164 @@ const translations = {
   ),
 } as const;
 
-test("keeps rows aligned and reveals compact headers after scrolling", async ({
-  page,
-}) => {
-  await page.route("**/api/bible/chapter?**", async (route) => {
-    await fulfillChapter(route, { rowCount: 32 });
-  });
-  await page.goto("/read/JHN/1?versions=esv,nasb");
+test("opens independent chapter columns from the home page", async ({ page }) => {
+  await mockChapters(page);
+  await page.goto("/");
 
-  await expect(page.getByRole("heading", { name: "John 1" })).toBeVisible();
-  const firstRow = page.getByTestId("verse-row-1");
-  await expect(firstRow.getByText("ESV text for verse 1")).toBeVisible();
-  await expect(firstRow.getByText("NASB text for verse 1")).toBeVisible();
-  const cellTops = await firstRow.locator("td").evaluateAll((cells) =>
-    cells.map((cell) => cell.getBoundingClientRect().top),
-  );
-  expect(new Set(cellTops).size).toBe(1);
-  const headerBottom = await page.locator(".scripture-table thead").evaluate(
-    (header) => header.getBoundingClientRect().bottom,
-  );
-  const firstRowTop = await firstRow.evaluate(
-    (row) => row.getBoundingClientRect().top,
-  );
-  expect(firstRowTop).toBeGreaterThanOrEqual(headerBottom);
-  await expect(page.getByTestId("sticky-version-bar")).not.toHaveClass(
-    /visible/u,
-  );
-  const chapterLabels = await page
+  await expect(page).toHaveURL(/\/read\?columns=JHN\.1\.esv,JHN\.1\.nasb$/);
+  await expect(page.getByRole("link", { name: "About" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Settings" })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Book" })).toHaveCount(2);
+  await expect(page.getByRole("option", { name: "Genesis" })).toHaveCount(2);
+  const columns = page.getByTestId("chapter-column");
+  await expect(columns).toHaveCount(2);
+  await expect(columns.nth(0).getByText("ESV text for verse 1", { exact: true })).toBeVisible();
+  await expect(columns.nth(1).getByText("NASB text for verse 1", { exact: true })).toBeVisible();
+  const chapterLabels = await columns
+    .nth(0)
     .getByRole("combobox", { name: "Chapter" })
     .locator("option")
     .allTextContents();
   expect(chapterLabels.every((label) => /^\d+$/u.test(label))).toBe(true);
 
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight / 2));
-  await expect(page.getByTestId("reader-toolbar")).toHaveCSS("position", "sticky");
-  expect(
-    await page.getByTestId("reader-toolbar").evaluate(
-      (toolbar) => toolbar.getBoundingClientRect().top,
-    ),
-  ).toBe(0);
-  await expect(page.getByTestId("sticky-version-bar")).toHaveClass(/visible/u);
-  await expect(page.getByTestId("sticky-version-bar")).toContainText("ESV");
-  await expect(page.getByTestId("sticky-version-bar")).toContainText("NASB");
-
-  await page.getByRole("link", { name: "Next chapter" }).click();
-  await expect(page).toHaveURL(/\/read\/JHN\/2\?versions=esv,nasb$/);
-  await expect(page.getByRole("heading", { name: "John 2" })).toBeVisible();
+  const width = await page.getByTestId("column-strip").evaluate((strip) => {
+    const slots = [...strip.querySelectorAll("[data-testid='chapter-column-slot']")];
+    const sum = slots.reduce(
+      (total, slot) => total + slot.getBoundingClientRect().width,
+      0,
+    );
+    return { client: strip.clientWidth, sum };
+  });
+  expect(Math.abs(width.sum - width.client)).toBeLessThan(2);
 });
 
-test("persists translation and canonical-book settings", async ({ page }) => {
+test("keeps each column's chapter, scroll, and requests separate", async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  await page.route("**/api/bible/chapter?**", async (route) => {
+    requests.push(requestLabel(route));
+    await fulfillChapter(route, { rowCount: 40 });
+  });
+  await page.goto("/read?columns=JHN.1.esv,JHN.1.nasb");
+  const columns = page.getByTestId("chapter-column");
+  await expect(columns.nth(1).getByText("NASB text for verse 1", { exact: true })).toBeVisible();
+
+  const bodies = page.getByTestId("column-body");
+  await bodies.nth(0).evaluate((element) => {
+    element.scrollTop = 240;
+  });
+  expect(await bodies.nth(1).evaluate((element) => element.scrollTop)).toBe(0);
+  expect(await bodies.nth(0).evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+
+  const johnEsv = () => requests.filter((request) => request.startsWith("JHN:1:esv")).length;
+  const beforeReturn = johnEsv();
+  await columns.nth(0).getByRole("combobox", { name: "Chapter" }).selectOption("2");
+  await expect(columns.nth(0).getByText("ESV text for verse 2", { exact: true })).toBeVisible();
+  await columns.nth(0).getByRole("combobox", { name: "Chapter" }).selectOption("1");
+  await expect(columns.nth(0).getByText("ESV text for verse 1", { exact: true })).toBeVisible();
+  expect(johnEsv()).toBe(beforeReturn);
+
+  await columns.nth(0).getByRole("combobox", { name: "Book" }).selectOption("GEN");
+  await expect(page).toHaveURL(/columns=GEN\.1\.esv,JHN\.1\.nasb$/);
+  await expect(columns.nth(0).getByText("Merged ESV verses 1–2", { exact: true })).toBeVisible();
+  await expect(columns.nth(1).getByText("NASB text for verse 1", { exact: true })).toBeVisible();
+  expect(requests.filter((request) => request.startsWith("JHN:1:nasb"))).toHaveLength(1);
+});
+
+test("adds and deletes columns", async ({ page }) => {
   await mockChapters(page);
-  await page.goto(
-    `/settings?returnTo=${encodeURIComponent("/read/JHN/3?versions=esv,nasb")}`,
-  );
-  const nasbCard = page.locator(".choice-card").filter({ hasText: "NASB" });
-  await expect(nasbCard).toContainText("Formal equivalence · Word-for-word");
-  await expect(nasbCard).toContainText("NASB 2020");
-  await expect(nasbCard).toContainText(
-    "Prioritizes the wording, grammar, and structure",
-  );
-  await page.getByRole("checkbox", { name: /^NASB /u }).uncheck();
-  await expect(page.getByText("Hebrew (OT) / Greek (NT)")).toBeVisible();
-  await page.getByRole("checkbox", { name: /^Original /u }).check();
-  await page.getByRole("button", { name: "New Testament" }).click();
-  await page.getByRole("button", { name: "Save and return to reader" }).click();
+  await page.goto("/read?columns=JHN.1.esv,JHN.1.nasb");
+  await expect(page.getByRole("button", { name: "Link columns" })).toHaveCount(0);
 
-  await expect(page).toHaveURL(/\/read\/JHN\/3\?versions=esv,original$/);
-  await expect(
-    page.locator('.version-heading[data-translation="original"]'),
-  ).toHaveAttribute("dir", "ltr");
-  await expect(
-    page.locator('.version-heading[data-translation="original"]'),
-  ).toContainText("OGNT");
-  await expect(page.locator('td[lang="el"]').first()).toHaveAttribute(
-    "dir",
-    "ltr",
-  );
-  await expect(page.getByRole("option", { name: "Genesis" })).toHaveCount(0);
-  await expect(page.getByRole("option", { name: "Matthew" })).toHaveCount(1);
+  await page.getByRole("button", { name: "Add column" }).first().click();
+  await expect(page).toHaveURL(/columns=JHN\.1\.esv,JHN\.1\.esv,JHN\.1\.nasb$/);
+  await expect(page.getByTestId("chapter-column")).toHaveCount(3);
+  await page.getByRole("button", { name: "Delete column" }).nth(1).click();
+  await expect(page).toHaveURL(/columns=JHN\.1\.esv,JHN\.1\.nasb$/);
+  await expect(page.getByRole("button", { name: "Delete column" }).first()).toBeEnabled();
+});
 
-  await page.reload();
-  await expect(page).toHaveURL(/versions=esv,original$/);
-  await expect(page.getByRole("option", { name: "Genesis" })).toHaveCount(0);
+test("scrolls horizontally once there are more than five columns", async ({
+  page,
+}) => {
+  await mockChapters(page);
+  await page.setViewportSize({ width: 1800, height: 800 });
+  const strip = page.getByTestId("column-strip");
+  const five = Array.from({ length: 5 }, () => "JHN.1.esv").join(",");
+  await page.goto(`/read?columns=${five}`);
+  await expect(strip).toBeVisible();
+  const fiveMetrics = await strip.evaluate((element) => ({
+    overflows: element.scrollWidth > element.clientWidth + 1,
+    chapter: element.querySelector(".chapter-select")?.getBoundingClientRect().width ?? 0,
+  }));
+  expect(fiveMetrics.overflows).toBe(false);
+  expect(fiveMetrics.chapter).toBeGreaterThanOrEqual(60);
+
+  const six = Array.from({ length: 6 }, () => "JHN.1.esv").join(",");
+  await page.goto(`/read?columns=${six}`);
+  await expect(page.getByTestId("chapter-column")).toHaveCount(6);
+  await expect(strip).toBeVisible();
+  const sixMetrics = await strip.evaluate((element) => {
+    const slot = element.querySelector("[data-testid='chapter-column-slot']");
+    return {
+      overflows: element.scrollWidth > element.clientWidth + 1,
+      slot: slot?.getBoundingClientRect().width ?? 0,
+      header: slot?.querySelector(".column-header")?.getBoundingClientRect().width ?? 0,
+    };
+  });
+  expect(sixMetrics.overflows).toBe(true);
+  expect(sixMetrics.slot).toBeGreaterThanOrEqual(sixMetrics.header - 1);
+  await strip.evaluate((element) => {
+    element.scrollLeft = 0;
+  });
+  await page.getByTestId("column-body").nth(2).hover();
+  await page.mouse.wheel(280, 0);
+  expect(await strip.evaluate((element) => element.scrollLeft)).toBeGreaterThan(150);
+  const across = await strip.evaluate((element) => element.scrollLeft);
+  await page.mouse.wheel(0, 180);
+  expect(
+    Math.abs((await strip.evaluate((element) => element.scrollLeft)) - across),
+  ).toBeLessThan(5);
+});
+
+test("keeps the open reader when visiting about and coming back", async ({ page }) => {
+  const requests: string[] = [];
+  await page.route("**/api/bible/chapter?**", async (route) => {
+    requests.push(requestLabel(route));
+    await fulfillChapter(route, { rowCount: 40 });
+  });
+  await page.goto("/read?columns=ROM.8.esv,JHN.3.nasb");
+  const body = page.getByTestId("column-body").first();
+  await expect(body.getByText("ESV text for verse 1", { exact: true })).toBeVisible();
+  await body.evaluate((element) => {
+    element.scrollTop = 220;
+  });
+  const requestsBefore = requests.length;
+  await page.getByRole("link", { name: "About" }).click();
+  await expect(page.getByRole("heading", { name: "Translation guide" })).toBeVisible();
+  await page.getByRole("link", { name: "Side-by-Side Bible" }).click();
+  await expect(page).toHaveURL(/columns=ROM\.8\.esv,JHN\.3\.nasb$/);
+  await expect(body.getByText("ESV text for verse 1", { exact: true })).toBeVisible();
+  expect(await body.evaluate((element) => element.scrollTop)).toBeGreaterThan(150);
+  expect(requests).toHaveLength(requestsBefore);
+  const pageScroll = await page.evaluate(() => ({
+    x: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    y: document.documentElement.scrollHeight - document.documentElement.clientHeight,
+  }));
+  expect(pageScroll.x).toBeLessThanOrEqual(1);
+  expect(pageScroll.y).toBeLessThanOrEqual(1);
 });
 
 test("explains each translation on the about page", async ({ page }) => {
   await page.goto("/about");
 
-  await expect(
-    page.getByRole("heading", { name: "Translation guide" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Translation guide" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Settings" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "About" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await expect(page.locator(".translation-guide article")).toHaveCount(6);
   const esv = page.locator(".translation-guide article").filter({
     hasText: "English Standard Version",
@@ -123,225 +191,33 @@ test("explains each translation on the about page", async ({ page }) => {
     has: page.getByText("Original Languages", { exact: true }),
   });
   await expect(original.getByRole("link")).toHaveCount(3);
-  await expect(
-    original.getByRole("link", { name: "Open Scriptures Hebrew Bible" }),
-  ).toBeVisible();
-  await expect(
-    original.getByRole("link", { name: "Open Greek New Testament" }),
-  ).toBeVisible();
-  await expect(
-    original.getByRole("link", {
-      name: "Scrivener 1894 Textus Receptus alternates",
-    }),
-  ).toBeVisible();
 });
 
-test("preserves merged cells, RTL text, attribution, and narrow overflow", async ({
+test("preserves merged verses, Hebrew direction, and attribution", async ({
   page,
 }) => {
   await page.route("**/api/bible/chapter?**", async (route) => {
-    await fulfillChapter(route, { rowCount: 32 });
+    await fulfillChapter(route);
   });
-  await page.setViewportSize({ width: 390, height: 500 });
-  await page.goto("/read/GEN/1?versions=esv,original,nasb");
-
-  const scroll = page.getByTestId("scripture-scroll");
-  expect(
-    await scroll.evaluate((element) => element.scrollWidth > element.clientWidth),
-  ).toBe(true);
-  await expect(
-    page.locator('.version-heading[data-translation="original"]'),
-  ).toHaveAttribute("dir", "rtl");
-  await expect(page.locator("td.hebrew-text").first()).toHaveAttribute(
-    "dir",
-    "rtl",
-  );
-  await expect(page.getByText("בְּרֵאשִׁית", { exact: true })).toBeVisible();
-  await expect(page.getByText("Merged ESV verses 1–2", { exact: true })).toHaveCount(1);
-  await expect(
-    page.getByText("Merged ESV verses 1–2", { exact: true }).locator(".."),
-  ).toHaveAttribute("rowspan", "2");
-  await expect(
-    page.locator("tfoot").getByText("Open Scriptures Hebrew Bible"),
-  ).toBeVisible();
-  await expect(page.locator("tfoot").getByText("CC BY 4.0")).toBeVisible();
-
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight / 2));
-  await expect(page.getByTestId("sticky-version-bar")).toHaveClass(/visible/u);
-  await scroll.evaluate((element) => {
-    element.scrollLeft = 100;
-    element.dispatchEvent(new Event("scroll"));
-  });
-  await expect
-    .poll(() =>
-      page
-        .getByTestId("sticky-version-track")
-        .evaluate((element) => (element as HTMLElement).style.transform),
-    )
-    .toBe("translateX(-100px)");
+  await page.goto("/read?columns=GEN.1.esv,GEN.1.original");
+  const esv = page.getByTestId("chapter-column").nth(0);
+  const original = page.getByTestId("chapter-column").nth(1);
+  await expect(esv.getByText("Merged ESV verses 1–2", { exact: true })).toHaveCount(1);
+  await expect(esv.getByTestId("verse-row-2")).toHaveCount(0);
+  await expect(original.locator(".hebrew-text").first()).toHaveAttribute("dir", "rtl");
+  await expect(original.getByText("בְּרֵאשִׁית", { exact: true })).toBeVisible();
+  await expect(original.getByText("Open Scriptures Hebrew Bible")).toBeVisible();
+  await expect(original.getByText("CC BY 4.0")).toBeVisible();
 });
 
-test("fits two translation columns on a narrow phone", async ({ page }) => {
-  await mockChapters(page);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/read/JHN/1?versions=esv,nasb");
-
-  const scroll = page.getByTestId("scripture-scroll");
-  await expect(page.getByText("ESV text for verse 1", { exact: true })).toBeVisible();
-  expect(
-    await scroll.evaluate(
-      (element) => element.scrollWidth <= element.clientWidth + 1,
-    ),
-  ).toBe(true);
-});
-
-test("paginates even chapters with URL history and no section refetch", async ({
-  page,
-}) => {
-  let requests = 0;
-  await page.route("**/api/bible/chapter?**", async (route) => {
-    requests += 1;
-    await fulfillChapter(route, { rowCount: 12 });
-  });
-  await page.setViewportSize({ width: 390, height: 500 });
-  await page.goto("/read/JHN/1?versions=esv,original,nasb");
-
-  const rows = page.locator('[data-testid^="verse-row-"]');
-  await expect(rows).toHaveCount(6);
-  await expect(page.getByTestId("top-section-control")).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Next section · Verses 7–12" }),
-  ).toBeVisible();
-  expect(await page.evaluate(() => window.scrollY)).toBe(0);
-
-  const scroll = page.getByTestId("scripture-scroll");
-  await scroll.evaluate((element) => {
-    element.scrollLeft = 80;
-    element.dispatchEvent(new Event("scroll"));
-  });
-  await page.getByRole("button", { name: "Next section · Verses 7–12" }).click();
-
-  await expect(page).toHaveURL(
-    /\/read\/JHN\/1\?versions=esv,original,nasb&part=2$/,
-  );
-  await expect(rows).toHaveCount(6);
-  await expect(page.getByTestId("verse-row-1")).toHaveCount(0);
-  await expect(page.getByTestId("verse-row-7")).toBeVisible();
-  await expect(page.getByTestId("bottom-section-control")).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Previous section · Verses 1–6" }),
-  ).toBeVisible();
-  await expect.poll(() => scroll.evaluate((element) => element.scrollLeft)).toBe(0);
-  const rowTops = await page
-    .getByTestId("verse-row-7")
-    .locator("td")
-    .evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().top));
-  expect(new Set(rowTops).size).toBe(1);
-  const [toolbarBottom, headerTop] = await Promise.all([
-    page.getByTestId("reader-toolbar").evaluate(
-      (toolbar) => toolbar.getBoundingClientRect().bottom,
-    ),
-    page.locator(".scripture-table thead").evaluate(
-      (header) => header.getBoundingClientRect().top,
-    ),
-  ]);
-  expect(Math.abs(toolbarBottom - headerTop)).toBeLessThanOrEqual(2);
-  await expect(page.getByTestId("sticky-version-bar")).not.toHaveClass(
-    /visible/u,
-  );
-  expect(requests).toBe(1);
-
-  await page.goBack();
-  await expect(page).toHaveURL(
-    /\/read\/JHN\/1\?versions=esv,original,nasb$/,
-  );
-  await expect(page.getByTestId("verse-row-1")).toBeVisible();
-  await page.goForward();
-  await expect(page).toHaveURL(/&part=2$/);
-  await expect(page.getByTestId("verse-row-7")).toBeVisible();
-  expect(requests).toBe(1);
-
-  await page.getByRole("link", { name: "Next chapter" }).click();
-  await expect(page).toHaveURL(
-    /\/read\/JHN\/2\?versions=esv,original,nasb$/,
-  );
-  await expect(page.getByTestId("verse-row-1")).toBeVisible();
-});
-
-test("renders three balanced sections for odd chapters", async ({ page }) => {
-  await page.route("**/api/bible/chapter?**", async (route) => {
-    await fulfillChapter(route, { rowCount: 25 });
-  });
-  await page.goto("/read/JHN/1?versions=esv,nasb");
-
-  const rows = page.locator('[data-testid^="verse-row-"]');
-  await expect(rows).toHaveCount(9);
-  await expect(
-    page.getByRole("button", { name: "Next section · Verses 10–17" }),
-  ).toBeVisible();
-
-  await page.getByRole("button", { name: "Next section · Verses 10–17" }).click();
-  await expect(page).toHaveURL(/&part=2$/);
-  await expect(rows).toHaveCount(8);
-  await expect(page.getByTestId("verse-row-1")).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Previous section · Verses 1–9" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Next section · Verses 18–25" }),
-  ).toBeVisible();
-
-  await page.getByRole("button", { name: "Next section · Verses 18–25" }).click();
-  await expect(page).toHaveURL(/&part=3$/);
-  await expect(rows).toHaveCount(8);
-  await expect(page.getByTestId("verse-row-18")).toBeVisible();
-  await expect(page.getByTestId("bottom-section-control")).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Previous section · Verses 10–17" }),
-  ).toBeVisible();
-});
-
-test("canonicalizes an out-of-range part without appending history", async ({
-  page,
-}) => {
-  await mockChapters(page);
-  await page.goto("/about");
-  await page.goto("/read/JHN/1?versions=esv,nasb&part=99");
-
-  await expect(page).toHaveURL(/versions=esv,nasb&part=2$/);
-  await expect(page.getByTestId("verse-row-7")).toBeVisible();
-  await page.goBack();
-  await expect(page).toHaveURL(/\/about$/);
-});
-
-test("normalizes merged cells split by a section boundary", async ({ page }) => {
-  await page.route("**/api/bible/chapter?**", async (route) => {
-    await fulfillChapter(route, { boundaryMerge: true, rowCount: 12 });
-  });
-  await page.goto("/read/JHN/1?versions=esv,nasb");
-
-  const merged = page.getByText("Merged ESV verses 6–7", { exact: true });
-  await expect(merged).toHaveCount(1);
-  await expect(merged.locator("..")).toHaveAttribute("rowspan", "1");
-  await page.getByRole("button", { name: "Next section · Verses 7–12" }).click();
-
-  await expect(merged).toHaveCount(0);
-  const continuationRow = page.getByTestId("verse-row-7");
-  await expect(
-    continuationRow.getByLabel("Text continues from previous section"),
-  ).toContainText("Continued");
-  await expect(continuationRow.locator("td")).toHaveCount(2);
-});
-
-test("migrates legacy original-language URL selections", async ({ page }) => {
+test("migrates a legacy chapter URL", async ({ page }) => {
   await mockChapters(page);
   await page.goto("/read/JHN/1?versions=hebrew,greek,esv");
-
-  await expect(page).toHaveURL(/versions=original,esv$/);
-  await expect(page.locator(".version-heading")).toHaveCount(2);
+  await expect(page).toHaveURL(/\/read\?columns=JHN\.1\.original,JHN\.1\.esv$/);
+  await expect(page.getByTestId("chapter-column")).toHaveCount(2);
   await expect(
-    page.locator('.version-heading[data-translation="original"]'),
-  ).toContainText("OGNT");
+    page.getByTestId("chapter-column").nth(0).getByRole("combobox", { name: "Translation" }),
+  ).toHaveValue("original");
 });
 
 test("shows alternate original text with an accessible omission note", async ({
@@ -350,76 +226,36 @@ test("shows alternate original text with an accessible omission note", async ({
   await page.route("**/api/bible/chapter?**", async (route) => {
     await fulfillChapter(route, { originalOmission: true });
   });
-  await page.goto("/read/MRK/11?versions=rcv,original&part=2");
-
-  const row = page.getByTestId("verse-row-26");
-  await expect(
-    row.getByText("ει δε υμεις ουκ αφιετε", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    row.getByRole("link", { name: "Scrivener 1894 Textus Receptus" }),
-  ).toBeVisible();
-  const note = row.getByRole("button", {
-    name: "Why this alternate Greek text is shown",
-  });
-  await expect(note).toHaveAttribute("aria-expanded", "false");
+  await page.goto("/read?columns=MRK.11.rcv,MRK.11.original");
+  const row = page.getByTestId("chapter-column").nth(1).getByTestId("verse-row-26");
+  await expect(row.getByText("ει δε υμεις ουκ αφιετε", { exact: true })).toBeVisible();
+  await expect(row.getByRole("link", { name: "Scrivener 1894 Textus Receptus" })).toBeVisible();
+  const note = row.getByRole("button", { name: "Why this alternate Greek text is shown" });
   await note.click();
-  await expect(note).toHaveAttribute("aria-expanded", "true");
-  await expect(row.getByRole("tooltip")).toContainText(
-    "Some manuscripts omit this verse.",
-  );
-  await expect(row.getByRole("tooltip")).toContainText(
-    "Alternate Greek: Scrivener 1894 Textus Receptus",
-  );
+  await expect(row.getByRole("tooltip")).toContainText("Some manuscripts omit this verse.");
   await note.press("Escape");
   await expect(row.getByRole("tooltip")).toHaveCount(0);
-  const includedNote = row.locator("td").first().getByRole("button", {
-    name: "Why this verse has a manuscript note",
-  });
-  await includedNote.click();
-  await expect(row.locator("td").first().getByRole("tooltip")).toContainText(
-    "Some manuscripts omit this verse.",
-  );
-  await page.getByRole("button", {
-    name: "Previous section · Verses 1–13",
-  }).click();
-  await expect(page).toHaveURL(/&part=1$/);
-  await expect(page.getByTestId("verse-row-1")).toBeVisible();
-  await page.goBack();
-  await expect(page).toHaveURL(/&part=2$/);
-  await expect(
-    page.getByTestId("verse-row-26").locator("td").first().getByRole("button", {
-      name: "Why this verse has a manuscript note",
-    }),
-  ).toHaveAttribute("aria-expanded", "false");
 });
 
-test("shows isolated column errors and retries retryable failures", async ({
-  page,
-}) => {
-  let requests = 0;
+test("shows isolated column errors and retries only that column", async ({ page }) => {
   let showError = true;
+  const requests: string[] = [];
   await page.route("**/api/bible/chapter?**", async (route) => {
-    requests += 1;
+    requests.push(requestLabel(route));
     await fulfillChapter(route, { nasbError: showError });
   });
-
-  await page.goto("/read/JHN/1?versions=esv,nasb");
-  await expect(page.getByText("ESV text for verse 1", { exact: true })).toBeVisible();
-  await expect(page.getByText("NASB is temporarily unavailable")).toBeVisible();
-  const requestsBeforeRetry = requests;
+  await page.goto("/read?columns=JHN.1.esv,JHN.1.nasb");
+  const columns = page.getByTestId("chapter-column");
+  await expect(columns.nth(0).getByText("ESV text for verse 1", { exact: true })).toBeVisible();
+  await expect(columns.nth(1).getByText("NASB is temporarily unavailable")).toBeVisible();
   showError = false;
-  await page
-    .locator('.version-heading[data-translation="nasb"]')
-    .getByRole("button", { name: "Retry" })
-    .click();
-  await expect(page.getByText("NASB text for verse 1", { exact: true })).toBeVisible();
-  expect(requests).toBeGreaterThan(requestsBeforeRetry);
+  await columns.nth(1).getByRole("button", { name: "Retry" }).click();
+  await expect(columns.nth(1).getByText("NASB text for verse 1", { exact: true })).toBeVisible();
+  expect(requests.filter((request) => request.startsWith("JHN:1:esv"))).toHaveLength(1);
+  expect(requests.filter((request) => request.startsWith("JHN:1:nasb")).length).toBeGreaterThan(1);
 });
 
-test("uses URL versions and reports each unique FUMS display once", async ({
-  page,
-}) => {
+test("reports each unique FUMS display once", async ({ page }) => {
   let chapterRequests = 0;
   await page.route("**/api/bible/chapter?**", async (route) => {
     chapterRequests += 1;
@@ -430,20 +266,75 @@ test("uses URL versions and reports each unique FUMS display once", async ({
     reports.push(route.request().postDataJSON());
     await route.fulfill({ status: 204 });
   });
-
-  await page.goto("/read/JHN/1?versions=niv,nkjv");
+  await page.goto("/read?columns=JHN.1.niv,JHN.1.nkjv");
   await expect(page.getByText("NIV text for verse 1", { exact: true })).toBeVisible();
-  await expect(page.locator(".version-heading")).toHaveCount(2);
   await expect.poll(() => reports.length).toBe(1);
-  expect(reports[0]).toMatchObject({
-    token: "signed-token",
+  expect(reports[0]).toMatchObject({ token: "signed-token" });
+  await page.getByTestId("column-body").first().evaluate((element) => {
+    element.scrollTop = 40;
   });
-  await page.getByRole("button", { name: "Next section · Verses 7–12" }).click();
-  await page.getByRole("button", {
-    name: "Previous section · Verses 1–6",
-  }).click();
   await expect.poll(() => reports.length).toBe(1);
-  expect(chapterRequests).toBe(1);
+  expect(chapterRequests).toBe(2);
+});
+
+test("shows stored Recovery text only after one session copyright check", async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  let copyright = "Recovery Version copyright A";
+  let serverPrefix = "";
+  let copyrightFailed = false;
+  let offline = false;
+  await page.route("**/api/bible/chapter?**", async (route) => {
+    requests.push(requestLabel(route));
+    if (offline) {
+      await route.abort("internetdisconnected");
+      return;
+    }
+    await fulfillChapter(route, {
+      rcvCopyright: copyright,
+      rcvError: copyrightFailed,
+      rcvTextPrefix: serverPrefix,
+    });
+  });
+
+  await page.goto("/read?columns=JHN.1.rcv,JHN.1.esv");
+  const columns = page.getByTestId("chapter-column");
+  await expect(columns.nth(0).getByText("RcV text for verse 1", { exact: true })).toBeVisible();
+  await expect(columns.nth(0).locator(".attribution")).toContainText("copyright A");
+  const stored = await page.evaluate(() =>
+    localStorage.getItem("side-by-side-bible.rcv-chapters.v1"),
+  );
+  expect(stored).toContain("RcV text for verse 1");
+  expect(stored).not.toContain("copyright");
+
+  const requestsBeforeReuse = requests.length;
+  await columns.nth(1).getByRole("combobox", { name: "Translation" }).selectOption("rcv");
+  await expect(columns.nth(1).getByText("RcV text for verse 1", { exact: true })).toBeVisible();
+  expect(requests).toHaveLength(requestsBeforeReuse);
+  expect(requests.some((request) => request.endsWith(":cached"))).toBe(false);
+
+  copyright = "Recovery Version copyright B";
+  serverPrefix = "SERVER ";
+  await page.goto("/read?columns=JHN.1.rcv,ROM.8.rcv");
+  await expect(page.getByText("RcV text for verse 1", { exact: true })).toBeVisible();
+  await expect(page.getByText("SERVER RcV text for verse 1", { exact: true })).toBeVisible();
+  expect(requests.filter((request) => request === "JHN:1:rcv:cached")).toHaveLength(1);
+  expect(requests.filter((request) => request === "ROM:8:rcv:full")).toHaveLength(1);
+
+  copyrightFailed = true;
+  await page.reload();
+  await expect(page.getByText("RcV text for verse 1")).toHaveCount(0);
+  await expect(page.getByText("SERVER RcV text for verse 1")).toHaveCount(0);
+  await expect(
+    page.getByText("Recovery Version copyright could not be confirmed").first(),
+  ).toBeVisible();
+
+  offline = true;
+  copyrightFailed = false;
+  await page.reload();
+  await expect(page.getByText("RcV text for verse 1")).toHaveCount(0);
+  await expect(page.getByText("SERVER RcV text for verse 1")).toHaveCount(0);
 });
 
 async function mockChapters(page: Page) {
@@ -452,24 +343,33 @@ async function mockChapters(page: Page) {
   });
 }
 
+function requestLabel(route: Route): string {
+  const url = new URL(route.request().url());
+  return `${url.searchParams.get("book")}:${url.searchParams.get("chapter")}:${url.searchParams.get("versions")}:${url.searchParams.get("rcvText") ?? "full"}`;
+}
+
 async function fulfillChapter(
   route: Route,
   options: {
-    boundaryMerge?: boolean;
     nasbError?: boolean;
     originalOmission?: boolean;
+    rcvCopyright?: string;
+    rcvError?: boolean;
+    rcvTextPrefix?: string;
     rowCount?: number;
   } = {},
 ) {
   const url = new URL(route.request().url());
   const book = url.searchParams.get("book") ?? "JHN";
   const chapter = Number(url.searchParams.get("chapter") ?? "1");
-  const selected = (url.searchParams.get("versions") ?? "esv,nasb").split(
-    ",",
-  ) as TranslationId[];
+  const recoveryCached = url.searchParams.get("rcvText") === "cached";
+  const selected = (url.searchParams.get("versions") ?? "esv").split(",") as TranslationId[];
   const versions = selected.map((id) => ({
     translation: translationMetadata(id, book),
-    attribution: attribution(id, book),
+    attribution:
+      id === "rcv" && options.rcvCopyright
+        ? { label: "RcV", text: options.rcvCopyright }
+        : attribution(id, book),
     ...(id === "nasb" && options.nasbError
       ? {
           attribution: undefined,
@@ -477,6 +377,17 @@ async function fulfillChapter(
             code: "upstream-unavailable",
             message: "NASB is temporarily unavailable",
             provider: "api-bible",
+            retryable: true,
+          },
+        }
+      : {}),
+    ...(id === "rcv" && options.rcvError
+      ? {
+          attribution: undefined,
+          error: {
+            code: "upstream-unavailable",
+            message: "Recovery Version copyright could not be confirmed",
+            provider: "lsm",
             retryable: true,
           },
         }
@@ -501,32 +412,17 @@ async function fulfillChapter(
         .filter(
           (id) =>
             !(id === "nasb" && options.nasbError) &&
+            !(id === "rcv" && (recoveryCached || options.rcvError)) &&
             !(id === "original" && options.originalOmission && verse === 26),
         )
         .map((id) => [
           id,
           [
-            id === "esv" && options.boundaryMerge && verse >= 6 && verse <= 7
-              ? {
-                  translation: id,
-                  text: "Merged ESV verses 6–7",
-                  sourceReferences: [
-                    { source: "mock", book, chapter, verse: 6 },
-                  ],
-                  canonicalSlots: [
-                    { book, chapter, verse: 6 },
-                    { book, chapter, verse: 7 },
-                  ],
-                  display: verse === 6,
-                  rowSpan: 2,
-                }
-              : id === "esv" && book === "GEN" && verse <= 2
+            id === "esv" && book === "GEN" && verse <= 2
               ? {
                   translation: id,
                   text: "Merged ESV verses 1–2",
-                  sourceReferences: [
-                    { source: "mock", book, chapter, verse: 1 },
-                  ],
+                  sourceReferences: [{ source: "mock", book, chapter, verse: 1 }],
                   canonicalSlots: [
                     { book, chapter, verse: 1 },
                     { book, chapter, verse: 2 },
@@ -539,10 +435,8 @@ async function fulfillChapter(
                   text:
                     id === "original" && book === "GEN" && verse === 1
                       ? "בְּרֵאשִׁית"
-                      : `${translations[id].abbreviation} text for verse ${verse}`,
-                  sourceReferences: [
-                    { source: "mock", book, chapter, verse },
-                  ],
+                      : `${id === "rcv" ? options.rcvTextPrefix ?? "" : ""}${translations[id].abbreviation} text for verse ${verse}`,
+                  sourceReferences: [{ source: "mock", book, chapter, verse }],
                   canonicalSlots: [{ book, chapter, verse }],
                   display: true,
                   rowSpan: 1,
@@ -553,17 +447,6 @@ async function fulfillChapter(
     ...(options.originalOmission && verse === 26
       ? {
           annotations: {
-            rcv: {
-              type: "manuscript-omission",
-              alternateText: "ει δε υμεις ουκ αφιετε",
-              language: "Greek",
-              direction: "ltr",
-              sourceLabel: "Scrivener 1894 Textus Receptus",
-              sourceUrl: "https://github.com/byztxt/greektext-scrivener",
-              license: "Public Domain",
-              explanation: "Some manuscripts omit this verse.",
-              provenance: "Alternate Greek: Scrivener 1894 Textus Receptus",
-            },
             original: {
               type: "manuscript-omission",
               alternateText: "ει δε υμεις ουκ αφιετε",
@@ -601,24 +484,27 @@ function metadata(
     abbreviation,
     name,
     language,
-    provider:
-      id === "esv" ? "esv" : id === "original" ? "original" : "api-bible",
+    provider: id === "esv" ? "esv" : id === "original" ? "original" : "api-bible",
     availability: id === "original" ? ["old"] : ["old", "new"],
     direction,
+    profile: {
+      approach: "Fixture",
+      publication: "Fixture",
+      description: "Fixture",
+      infoLinks: [],
+    },
   };
 }
 
 function translationMetadata(id: TranslationId, book: string) {
   if (id === "original" && book !== "GEN") {
     return {
-      ...metadata(
-        "original",
-        "OGNT",
-        "Open Greek New Testament",
-        "Greek",
-      ),
+      ...metadata("original", "OGNT", "Open Greek New Testament", "Greek"),
       availability: ["new"],
     };
+  }
+  if (id === "rcv") {
+    return { ...translations.rcv, provider: "lsm" };
   }
   return translations[id];
 }

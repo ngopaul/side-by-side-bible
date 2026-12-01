@@ -75,8 +75,152 @@ input {
   border: 0;
 }
 
+html.reader-open,
+html.reader-open body {
+  height: 100%;
+  overflow: hidden;
+}
+
 .reader-shell {
-  min-height: 100vh;
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.reader-shell > .site-header {
+  flex: none;
+  width: 100%;
+  padding-inline: clamp(1rem, 3vw, 2.5rem);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+}
+
+.column-strip {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: none;
+  container-type: inline-size;
+}
+
+.chapter-column-slot {
+  display: flex;
+  flex: 1 0 20cqw;
+  flex-direction: column;
+  min-width: max(20cqw, 20.75rem);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.chapter-column {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.column-header {
+  display: flex;
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  gap: 0.25rem;
+  padding: 0.45rem 0.35rem;
+}
+
+.column-header label {
+  display: flex;
+  min-width: 0;
+}
+
+.column-header .book-field {
+  flex: 1.8 1 8rem;
+  min-width: 5.7rem;
+}
+
+.column-header .chapter-field {
+  flex: 0.45 1 4.5rem;
+  min-width: 4.5rem;
+  max-width: 6.5rem;
+}
+
+.column-header .translation-field {
+  flex: 1.1 1 6.5rem;
+  min-width: 4.75rem;
+}
+
+.column-header select {
+  width: 100%;
+  height: 2.15rem;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 0.45rem;
+  background: var(--surface);
+  color: var(--text);
+  padding: 0 1.15rem 0 0.4rem;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.column-header .icon-button {
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  font-size: 1rem;
+}
+
+.column-strip-dragging,
+.column-strip-dragging .column-body {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.column-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: none;
+  padding-bottom: 1rem;
+}
+
+.column-loading {
+  margin: 1rem 0;
+  color: var(--text-muted);
+}
+
+.verse-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0.35rem 0.7rem 1rem;
+}
+
+.verse-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.4rem;
+  align-items: baseline;
+}
+
+html[data-rcv-stale="true"] .column-body {
+  visibility: hidden;
+}
+
+.icon-button:disabled {
+  color: var(--text-muted);
+  opacity: 0.45;
 }
 
 .reader-toolbar {
@@ -234,6 +378,10 @@ input {
 .scripture-region {
   position: relative;
   min-height: 50vh;
+}
+
+html[data-rcv-stale="true"] .scripture-table {
+  visibility: hidden;
 }
 
 .sticky-version-bar {
@@ -399,28 +547,22 @@ input {
 }
 
 .verse-number {
-  position: sticky;
-  z-index: 10;
-  left: 0;
-  border-right: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-muted);
+  margin: 0;
+  border: 0;
+  background: transparent;
   color: var(--text-muted);
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-variant-numeric: tabular-nums;
-  font-weight: 750;
-  text-align: center;
-  vertical-align: top;
-  padding-top: 0.85rem;
+  font-weight: 650;
+  line-height: 1.55;
+  text-align: right;
 }
 
 .scripture-cell {
-  border-right: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
-  padding: 0.7rem 0.8rem 0.8rem;
+  border: 0;
+  background: transparent;
+  padding: 0;
   text-align: left;
-  vertical-align: top;
 }
 
 .scripture-cell[dir="rtl"] {
@@ -484,9 +626,7 @@ input {
 }
 
 .verse-text + .verse-text {
-  margin-top: 0.55rem;
-  padding-top: 0.55rem;
-  border-top: 1px dashed var(--border);
+  margin-top: 0.35rem;
 }
 
 .hebrew-text .verse-text {
@@ -623,14 +763,13 @@ input {
 }
 
 .attribution {
-  border-right: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-muted);
-  padding: 0.8rem 0.8rem 1.15rem;
+  margin-top: 0.85rem;
+  border: 0;
+  background: transparent;
+  padding: 0;
   color: var(--text-muted);
   font-size: 0.68rem;
   line-height: 1.55;
-  vertical-align: top;
 }
 
 .attribution a,
