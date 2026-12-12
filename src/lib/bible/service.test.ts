@@ -193,6 +193,42 @@ describe("BibleService", () => {
     expect(result.rows[1].annotations).toBeUndefined();
   });
 
+  it("asks LSM for a copyright check when Recovery text is already cached", async () => {
+    const lsmProvider = mockProvider("lsm", [
+      {
+        reference,
+        translation: "rcv",
+        verses: [],
+        attribution: { label: "RcV", text: "live copyright" },
+      },
+    ]);
+    const esvProvider = mockProvider("esv", [chapter("esv")]);
+    const service = new BibleService([
+      lsmProvider.provider,
+      esvProvider.provider,
+    ]);
+
+    const result = await service.getChapter({
+      book: "GEN",
+      chapter: 1,
+      translations: ["esv", "rcv"],
+      recoveryTextCached: true,
+    });
+
+    expect(lsmProvider.getChapter).toHaveBeenCalledWith({
+      reference,
+      translations: ["rcv"],
+      recoveryTextCached: true,
+    });
+    expect(esvProvider.getChapter).toHaveBeenCalledWith({
+      reference,
+      translations: ["esv"],
+    });
+    expect(result.versions.find(({ translation }) => translation.id === "rcv"))
+      .toMatchObject({ attribution: { text: "live copyright" } });
+    expect(result.rows.every((row) => row.cells.rcv === undefined)).toBe(true);
+  });
+
   it.each([
     [{ book: "BAD", chapter: 1, translations: ["esv"] }, "book"],
     [{ book: "GEN", chapter: 51, translations: ["esv"] }, "chapter"],

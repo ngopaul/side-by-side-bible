@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { AppFrame } from "@/components/app-frame";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -7,7 +8,7 @@ export const metadata: Metadata = {
     default: "Side-by-Side Bible",
     template: "%s · Side-by-Side Bible",
   },
-  description: "Compare Bible translations in a shared, verse-aligned reader.",
+  description: "Compare Bible translations in independent columns.",
 };
 
 export default function RootLayout({
@@ -18,7 +19,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        {children}
+        <AppFrame>{children}</AppFrame>
       </body>
     </html>
   );

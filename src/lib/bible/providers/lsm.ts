@@ -53,12 +53,16 @@ export class LsmProvider implements BibleProvider {
     if (!request.translations.includes("rcv")) {
       return [];
     }
-    const key = `${request.reference.book}:${request.reference.chapter}`;
+    const key = `${request.reference.book}:${request.reference.chapter}:${
+      request.recoveryTextCached ? "copyright" : "text"
+    }`;
     const existing = this.inFlight.get(key);
     if (existing) {
       return [await existing];
     }
-    const pending = this.fetchChapter(request);
+    const pending = request.recoveryTextCached
+      ? this.fetchCopyright(request)
+      : this.fetchChapter(request);
     this.inFlight.set(key, pending);
     try {
       return [await pending];
@@ -130,6 +134,41 @@ export class LsmProvider implements BibleProvider {
           label: "RcV",
           text: "",
         },
+    };
+  }
+
+  private async fetchCopyright(
+    request: BibleProviderRequest,
+  ): Promise<NormalizedChapter> {
+    const book = getBook(request.reference.book);
+    const name = LSM_HUMAN_BOOK_NAMES[book.id] ?? book.name;
+    const query =
+      book.chapters === 1
+        ? `${name} 1`
+        : `${name} ${request.reference.chapter}:1`;
+    const parsed = await this.fetchVerses(
+      request,
+      [{ ...request.reference, verse: 1 }],
+      query,
+      false,
+    );
+    const copyright = parsed.chapter.attribution.text.trim();
+    if (!copyright) {
+      throw new BibleProviderError(
+        "invalid-response",
+        "LSM response did not contain a copyright statement",
+        this.id,
+        false,
+      );
+    }
+    return {
+      reference: request.reference,
+      translation: "rcv",
+      verses: [],
+      attribution: {
+        label: "RcV",
+        text: copyright,
+      },
     };
   }
 

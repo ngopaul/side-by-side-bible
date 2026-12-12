@@ -28,6 +28,7 @@ interface ChapterServiceRequest {
   book: string;
   chapter: number;
   translations: readonly string[];
+  recoveryTextCached?: boolean;
 }
 
 export class BibleRequestError extends Error {
@@ -84,6 +85,9 @@ export class BibleService {
         return provider.getChapter({
           reference: validated.reference,
           translations,
+          ...(providerId === "lsm" && request.recoveryTextCached
+            ? { recoveryTextCached: true }
+            : {}),
         });
       }),
     );

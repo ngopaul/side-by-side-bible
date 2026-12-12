@@ -21,12 +21,14 @@ export async function GET(request: Request): Promise<NextResponse> {
   const translations = versionsValue
     ? versionsValue.split(",").map((value) => value.trim())
     : [];
+  const recoveryTextCached = url.searchParams.get("rcvText") === "cached";
 
   try {
     const result = await service.getChapter({
       book,
       chapter,
       translations,
+      ...(recoveryTextCached ? { recoveryTextCached: true } : {}),
     });
     return NextResponse.json(result, { headers: noStoreHeaders() });
   } catch (error) {
