@@ -115,7 +115,7 @@ test("scrolls horizontally once there are more than five columns", async ({
     chapter: element.querySelector(".chapter-select")?.getBoundingClientRect().width ?? 0,
   }));
   expect(fiveMetrics.overflows).toBe(false);
-  expect(fiveMetrics.chapter).toBeGreaterThanOrEqual(60);
+  expect(fiveMetrics.chapter).toBeGreaterThanOrEqual(40);
 
   const six = Array.from({ length: 6 }, () => "JHN.1.esv").join(",");
   await page.goto(`/read?columns=${six}`);
@@ -275,6 +275,13 @@ test("reports each unique FUMS display once", async ({ page }) => {
   });
   await expect.poll(() => reports.length).toBe(1);
   expect(chapterRequests).toBe(2);
+
+  await page.getByRole("combobox", { name: "Chapter" }).first().selectOption("2");
+  await expect(page.getByText("NIV text for verse 2", { exact: true })).toBeVisible();
+  await expect.poll(() => reports.length).toBe(2);
+  await page.getByRole("combobox", { name: "Chapter" }).first().selectOption("1");
+  await expect(page.getByText("NIV text for verse 1", { exact: true })).toBeVisible();
+  await expect.poll(() => reports.length).toBe(3);
 });
 
 test("shows stored Recovery text only after one session copyright check", async ({

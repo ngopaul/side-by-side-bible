@@ -18,7 +18,7 @@ const OFFLINE_ERROR = "Recovery Version text is unavailable while offline.";
 
 const chapterCache = new Map<string, ChapterMatrix>();
 const chapterRequests = new Map<string, ChapterRequest>();
-const reportedFumsIds = new Set<string>();
+const fumsReportedThisFrame = new Set<string>();
 
 let sessionCopyright: string | undefined;
 let sessionCopyrightError: string | undefined;
@@ -52,7 +52,7 @@ export function resetReaderCache(): void {
     request.controller.abort();
   }
   chapterRequests.clear();
-  reportedFumsIds.clear();
+  fumsReportedThisFrame.clear();
   sessionCopyright = undefined;
   sessionCopyrightError = undefined;
   copyrightProbe = undefined;
@@ -98,10 +98,11 @@ export function loadReaderChapter(
 }
 
 export function reportDisplayedFums(report: FumsReport): void {
-  if (reportedFumsIds.has(report.fumsId)) {
+  if (fumsReportedThisFrame.has(report.fumsId)) {
     return;
   }
-  reportedFumsIds.add(report.fumsId);
+  fumsReportedThisFrame.add(report.fumsId);
+  requestAnimationFrame(() => fumsReportedThisFrame.delete(report.fumsId));
   const deviceId = trackingId("local", "device");
   const sessionId = trackingId("session", "session");
   void fetch(report.endpoint, {
@@ -284,7 +285,11 @@ function defaultStorage(): RecoveryCacheStorage | undefined {
   if (typeof window === "undefined") {
     return undefined;
   }
-  return window.localStorage;
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
 }
 
 function touchCache(key: string, matrix: ChapterMatrix): void {
@@ -356,9 +361,9 @@ function acquireChapterRequest(key: string, url: string): ChapterLoad {
 }
 
 function trackingId(kind: "local" | "session", name: "device" | "session"): string {
-  const storage = kind === "local" ? window.localStorage : window.sessionStorage;
   const key = `side-by-side-bible.${name}-id`;
   try {
+    const storage = kind === "local" ? window.localStorage : window.sessionStorage;
     const stored = storage.getItem(key);
     if (stored) {
       return stored;

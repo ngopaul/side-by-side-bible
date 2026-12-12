@@ -114,7 +114,7 @@ html.reader-open body {
   display: flex;
   flex: 1 0 20cqw;
   flex-direction: column;
-  min-width: max(20cqw, 20.75rem);
+  min-width: max(20cqw, 15rem);
   min-height: 0;
   overflow: hidden;
 }
@@ -144,19 +144,19 @@ html.reader-open body {
 }
 
 .column-header .book-field {
-  flex: 1.8 1 8rem;
-  min-width: 5.7rem;
+  flex: 1.8 1 6rem;
+  min-width: 3.15rem;
 }
 
 .column-header .chapter-field {
-  flex: 0.45 1 4.5rem;
-  min-width: 4.5rem;
-  max-width: 6.5rem;
+  flex: 0.4 1 3.25rem;
+  min-width: 2.45rem;
+  max-width: 4.5rem;
 }
 
 .column-header .translation-field {
-  flex: 1.1 1 6.5rem;
-  min-width: 4.75rem;
+  flex: 1 1 4.5rem;
+  min-width: 2.9rem;
 }
 
 .column-header select {

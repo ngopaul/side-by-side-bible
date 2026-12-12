@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   loadReaderChapter,
@@ -11,6 +11,10 @@ import type { ChapterCell, ChapterMatrix } from "./types";
 describe("reader chapter loading", () => {
   beforeEach(() => {
     resetReaderCache();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("checks the in-memory cache before requesting another translation", async () => {
@@ -92,6 +96,27 @@ describe("reader chapter loading", () => {
     expect(urls).toEqual([
       "/api/bible/chapter?book=JHN&chapter=1&versions=rcv&rcvText=cached",
     ]);
+  });
+
+  it("fetches Recovery text when browser storage is blocked", async () => {
+    vi.stubGlobal("window", {
+      get localStorage(): Storage {
+        throw new DOMException("storage blocked");
+      },
+    });
+    const urls: string[] = [];
+    const load = loadReaderChapter(
+      { book: "JHN", chapter: 1, translation: "rcv" },
+      {
+        online: true,
+        fetchChapter: recordingFetch(urls, () => recoveryMatrix("Fetched RcV", "fresh copyright")),
+      },
+    );
+
+    const displayed = await load.promise;
+
+    expect(displayed.rows[0].cells.rcv?.[0].text).toBe("Fetched RcV");
+    expect(urls).toEqual(["/api/bible/chapter?book=JHN&chapter=1&versions=rcv"]);
   });
 
   it("does not show stored Recovery text when the copyright check fails or the browser is offline", async () => {

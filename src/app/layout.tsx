@@ -8,7 +8,7 @@ export const metadata: Metadata = {
     default: "Side-by-Side Bible",
     template: "%s · Side-by-Side Bible",
   },
-  description: "Compare Bible translations in a shared, verse-aligned reader.",
+  description: "Compare Bible translations in independent columns.",
 };
 
 export default function RootLayout({
